@@ -1,0 +1,28 @@
+# Core LangChain dependencies
+langchain==0.1.0
+langchain-openai==0.0.2
+langchain-community==0.0.10
+
+# Vector Database
+faiss-cpu
+chromadb==0.4.22
+
+# Image Processing
+Pillow==10.2.0
+opencv-python==4.9.0.80
+
+# OpenAI
+openai==1.7.2
+
+# Web Framework
+fastapi==0.109.0
+uvicorn==0.25.0
+python-multipart==0.0.6
+
+# Utilities
+python-dotenv==1.0.0
+pydantic==2.5.3
+pydantic-settings==2.1.0
+
+# Data handling
+numpy==1.26.3

@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Image Semantic Search</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        .loader {
+            border-top-color: #3b82f6;
+            animation: spinner 1s linear infinite;
+        }
+        
+        @keyframes spinner {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        .result-card {
+            transition: all 0.3s ease;
+        }
+        
+        .result-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
+        }
+        
+        .gradient-bg {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+        
+        .score-badge {
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+        }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen">
+    <!-- Header -->
+    <header class="gradient-bg text-white shadow-lg">
+        <div class="container mx-auto px-4 py-6">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center space-x-3">
+                    <i class="fas fa-search text-3xl"></i>
+                    <h1 class="text-3xl font-bold">AI Image Semantic Search</h1>
+                </div>
+                <button id="indexBtn" class="bg-white text-purple-700 px-6 py-2 rounded-lg font-semibold hover:bg-purple-100 transition duration-300 flex items-center space-x-2">
+                    <i class="fas fa-database"></i>
+                    <span>Index Images</span>
+                </button>
+            </div>
+            <p class="mt-2 text-purple-100">Search images using natural language powered by LangChain & OpenAI</p>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="container mx-auto px-4 py-8">
+        <!-- Status Section -->
+        <div id="statusSection" class="bg-white rounded-lg shadow-md p-6 mb-8">
+            <div class="flex items-center justify-between">
+                <div>
+                    <h2 class="text-xl font-semibold text-gray-800 mb-2">System Status</h2>
+                    <div id="statusInfo" class="text-gray-600">
+                        <p><span class="font-semibold">Status:</span> <span id="systemStatus" class="text-yellow-600">Loading...</span></p>
+                        <p><span class="font-semibold">Images Indexed:</span> <span id="imageCount">-</span></p>
+                        <p><span class="font-semibold">Vector DB:</span> <span id="vectorDbType">-</span></p>
+                    </div>
+                </div>
+                <button id="refreshStatusBtn" class="bg-blue-500 text-white px-4 py-2 rounded-lg hover:bg-blue-600 transition duration-300">
+                    <i class="fas fa-sync-alt"></i> Refresh
+                </button>
+            </div>
+        </div>
+
+        <!-- Search Section -->
+        <div class="bg-white rounded-lg shadow-md p-8 mb-8">
+            <h2 class="text-2xl font-semibold text-gray-800 mb-6 flex items-center">
+                <i class="fas fa-search mr-3 text-purple-600"></i>
+                Search Images
+            </h2>
+            
+            <div class="space-y-4">
+                <!-- Search Input -->
+                <div class="relative">
+                    <input 
+                        type="text" 
+                        id="searchInput" 
+                        placeholder="Enter your search query (e.g., 'person riding a bicycle')" 
+                        class="w-full px-6 py-4 text-lg border-2 border-gray-300 rounded-lg focus:outline-none focus:border-purple-500 transition duration-300"
+                    >
+                    <i class="fas fa-search absolute right-4 top-5 text-gray-400 text-xl"></i>
+                </div>
+                
+                <!-- Number of Results -->
+                <div class="flex items-center space-x-4">
+                    <label for="topK" class="text-gray-700 font-semibold">Results:</label>
+                    <select id="topK" class="px-4 py-2 border-2 border-gray-300 rounded-lg focus:outline-none focus:border-purple-500">
+                        <option value="3">3</option>
+                        <option value="5" selected>5</option>
+                        <option value="10">10</option>
+                        <option value="15">15</option>
+                    </select>
+                    
+                    <label for="threshold" class="text-gray-700 font-semibold ml-6">Min Score:</label>
+                    <input 
+                        type="number" 
+                        id="threshold" 
+                        min="0" 
+                        max="1" 
+                        step="0.1" 
+                        value="0.0" 
+                        class="px-4 py-2 border-2 border-gray-300 rounded-lg focus:outline-none focus:border-purple-500 w-20"
+                        title="Minimum similarity score (0.0 to 1.0)"
+                    >
+                </div>
+                
+                <!-- Search Button -->
+                <button 
+                    id="searchBtn" 
+                    class="w-full bg-gradient-to-r from-purple-600 to-indigo-600 text-white px-8 py-4 rounded-lg font-semibold text-lg hover:from-purple-700 hover:to-indigo-700 transition duration-300 transform hover:scale-[1.02] flex items-center justify-center space-x-2"
+                >
+                    <i class="fas fa-search"></i>
+                    <span>Search Images</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Loading Spinner -->
+        <div id="loadingSpinner" class="hidden flex justify-center items-center py-12">
+            <div class="loader ease-linear rounded-full border-8 border-gray-200 h-16 w-16"></div>
+            <span class="ml-4 text-xl text-gray-600">Searching...</span>
+        </div>
+
+        <!-- Results Section -->
+        <div id="resultsSection" class="hidden">
+            <div class="flex items-center justify-between mb-6">
+                <h2 class="text-2xl font-semibold text-gray-800 flex items-center">
+                    <i class="fas fa-images mr-3 text-purple-600"></i>
+                    Search Results
+                </h2>
+                <span id="resultCount" class="text-gray-600 font-semibold"></span>
+            </div>
+            
+            <div id="resultsContainer" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                <!-- Results will be inserted here -->
+            </div>
+        </div>
+
+        <!-- Empty State -->
+        <div id="emptyState" class="text-center py-16">
+            <i class="fas fa-search text-gray-300 text-6xl mb-4"></i>
+            <h3 class="text-2xl font-semibold text-gray-600 mb-2">Start Your Search</h3>
+            <p class="text-gray-500">Enter a natural language query to find images</p>
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-gray-800 text-white py-6 mt-12">
+        <div class="container mx-auto px-4 text-center">
+            <p class="text-gray-300">
+                <i class="fas fa-code"></i> Built with LangChain, OpenAI, FastAPI & Tailwind CSS
+            </p>
+            <p class="text-gray-400 text-sm mt-2">Semantic Image Search powered by AI</p>
+        </div>
+    </footer>
+
+    <!-- JavaScript -->
+    <script>
+        const API_BASE_URL = window.location.origin;
+
+        // DOM Elements
+        const searchInput = document.getElementById('searchInput');
+        const searchBtn = document.getElementById('searchBtn');
+        const topKSelect = document.getElementById('topK');
+        const thresholdInput = document.getElementById('threshold');
+        const loadingSpinner = document.getElementById('loadingSpinner');
+        const resultsSection = document.getElementById('resultsSection');
+        const resultsContainer = document.getElementById('resultsContainer');
+        const emptyState = document.getElementById('emptyState');
+        const resultCount = document.getElementById('resultCount');
+        const indexBtn = document.getElementById('indexBtn');
+        const refreshStatusBtn = document.getElementById('refreshStatusBtn');
+        const systemStatus = document.getElementById('systemStatus');
+        const imageCount = document.getElementById('imageCount');
+        const vectorDbType = document.getElementById('vectorDbType');
+
+        // Load status on page load
+        loadStatus();
+
+        // Event Listeners
+        searchBtn.addEventListener('click', performSearch);
+        searchInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') performSearch();
+        });
+        indexBtn.addEventListener('click', indexImages);
+        refreshStatusBtn.addEventListener('click', loadStatus);
+
+        // Load system status
+        async function loadStatus() {
+            try {
+                const response = await fetch(`${API_BASE_URL}/api/status`);
+                const data = await response.json();
+                
+                systemStatus.textContent = data.indexed ? 'Ready' : 'Not Indexed';
+                systemStatus.className = data.indexed ? 'text-green-600 font-semibold' : 'text-yellow-600 font-semibold';
+                imageCount.textContent = data.stats.count || 0;
+                vectorDbType.textContent = data.vector_db_type.toUpperCase();
+            } catch (error) {
+                console.error('Error loading status:', error);
+                systemStatus.textContent = 'Error';
+                systemStatus.className = 'text-red-600 font-semibold';
+            }
+        }
+
+        // Index images
+        async function indexImages() {
+            const originalText = indexBtn.innerHTML;
+            indexBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> <span>Indexing...</span>';
+            indexBtn.disabled = true;
+
+            try {
+                const response = await fetch(`${API_BASE_URL}/api/index`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ force_rebuild: false })
+                });
+
+                const data = await response.json();
+                
+                if (data.status === 'success' || data.status === 'loaded') {
+                    alert(`Success! ${data.message}\nImages indexed: ${data.image_count}`);
+                    loadStatus();
+                } else {
+                    alert(`Error: ${data.message}`);
+                }
+            } catch (error) {
+                console.error('Error indexing images:', error);
+                alert('Error indexing images. Please check the console.');
+            } finally {
+                indexBtn.innerHTML = originalText;
+                indexBtn.disabled = false;
+            }
+        }
+
+        // Perform search
+        async function performSearch() {
+            const query = searchInput.value.trim();
+            const threshold = parseFloat(thresholdInput.value);
+            
+            if (!query) {
+                alert('Please enter a search query');
+                return;
+            }
+            
+            if (isNaN(threshold) || threshold < 0 || threshold > 1) {
+                alert('Please enter a valid threshold between 0.0 and 1.0');
+                return;
+            }
+
+            // Show loading, hide results
+            loadingSpinner.classList.remove('hidden');
+            resultsSection.classList.add('hidden');
+            emptyState.classList.add('hidden');
+
+            try {
+                const response = await fetch(`${API_BASE_URL}/api/search`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        query: query,
+                        top_k: parseInt(topKSelect.value),
+                        threshold: threshold
+                    })
+                });
+
+                if (!response.ok) {
+                    throw new Error('Search failed');
+                }
+
+                const data = await response.json();
+                displayResults(data, threshold);
+            } catch (error) {
+                console.error('Error searching:', error);
+                alert('Error performing search. Please ensure images are indexed and try again.');
+                emptyState.classList.remove('hidden');
+            } finally {
+                loadingSpinner.classList.add('hidden');
+            }
+        }
+
+        // Display search results
+        function displayResults(data, threshold) {
+            if (!data.results || data.results.length === 0) {
+                emptyState.classList.remove('hidden');
+                const thresholdText = threshold > 0 ? ` (filtered by min score: ${threshold})` : '';
+                resultCount.textContent = `0 results found${thresholdText}`;
+                return;
+            }
+
+            resultsContainer.innerHTML = '';
+            resultsSection.classList.remove('hidden');
+            const thresholdText = threshold > 0 ? ` (filtered by min score: ${threshold})` : '';
+            resultCount.textContent = `${data.count} result${data.count !== 1 ? 's' : ''} found for "${data.query}"${thresholdText}`;
+
+            data.results.forEach((result, index) => {
+                const card = createResultCard(result, index);
+                resultsContainer.appendChild(card);
+            });
+        }
+
+        // Create result card
+        function createResultCard(result, index) {
+            const card = document.createElement('div');
+            card.className = 'result-card bg-white rounded-lg shadow-md overflow-hidden';
+            
+            const scorePercentage = (result.similarity_score * 100).toFixed(1);
+            const scoreClass = result.similarity_score > 0.8 ? 'bg-green-500' : 
+                               result.similarity_score > 0.6 ? 'bg-yellow-500' : 'bg-orange-500';
+            
+            card.innerHTML = `
+                <div class="relative">
+                    <img src="${result.image_url}" alt="${result.image_name}" 
+                         class="w-full h-64 object-cover"
+                         onerror="this.src='https://via.placeholder.com/400x300?text=Image+Not+Found'">
+                    <div class="absolute top-3 right-3 ${scoreClass} text-white px-3 py-1 rounded-full font-semibold text-sm">
+                        ${scorePercentage}% Match
+                    </div>
+                    <div class="absolute top-3 left-3 bg-black bg-opacity-60 text-white px-3 py-1 rounded-full text-sm">
+                        #${index + 1}
+                    </div>
+                </div>
+                <div class="p-4">
+                    <h3 class="font-semibold text-lg text-gray-800 mb-2 truncate" title="${result.image_name}">
+                        <i class="fas fa-image mr-2 text-purple-600"></i>${result.image_name}
+                    </h3>
+                    <p class="text-gray-600 text-sm line-clamp-3" title="${result.description}">
+                        ${result.description}
+                    </p>
+                    <div class="mt-4 flex items-center justify-between text-sm text-gray-500">
+                        <span class="flex items-center">
+                            <i class="fas fa-star mr-1 text-yellow-500"></i>
+                            Score: ${result.similarity_score.toFixed(4)}
+                        </span>
+                        <a href="${result.image_url}" target="_blank" 
+                           class="text-purple-600 hover:text-purple-800 font-semibold flex items-center">
+                            View Full <i class="fas fa-external-link-alt ml-1"></i>
+                        </a>
+                    </div>
+                </div>
+            `;
+            
+            return card;
+        }
+
+        // Add line-clamp utility (for description truncation)
+        const style = document.createElement('style');
+        style.textContent = `
+            .line-clamp-3 {
+                display: -webkit-box;
+                -webkit-line-clamp: 3;
+                -webkit-box-orient: vertical;
+                overflow: hidden;
+            }
+        `;
+        document.head.appendChild(style);
+    </script>
+</body>
+</html>
